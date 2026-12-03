@@ -42,10 +42,35 @@ extern "C" {
 #define CLOUD_MAX_CRED_LEN      1024
 /// Maximum error message length
 #define CLOUD_MAX_ERROR_LEN     4096
+// Host-specific strings: the defaults describe the R package; a host that
+// links the cloud core without R (e.g. a C library) defines its own at
+// compile time
+
 /// HTTP User-Agent sent with every cloud request (identifies this client
 /// rather than relying on the default libcurl user agent)
+#ifndef GDSCLOUD_USER_AGENT
 #define GDSCLOUD_USER_AGENT \
-	"gdscloud (R package; +https://github.com/zhengxwen/gdscloud)"
+	"gdscloud (R package; +https://bioconductor.org/packages/gdscloud)"
+#endif
+
+/// Where the user configures each provider, as named in the hints of
+/// error messages, e.g. "see gdsCloudConfigS3()"
+#ifndef GDSCLOUD_CONFIG_S3
+#define GDSCLOUD_CONFIG_S3        "gdsCloudConfigS3()"
+#endif
+#ifndef GDSCLOUD_CONFIG_GCS
+#define GDSCLOUD_CONFIG_GCS       "gdsCloudConfigGCS()"
+#endif
+#ifndef GDSCLOUD_CONFIG_AZURE
+#define GDSCLOUD_CONFIG_AZURE     "gdsCloudConfigAzure()"
+#endif
+
+/// Other places the host reads the Azure storage account name from, named
+/// when it is missing ("" if none)
+#ifndef GDSCLOUD_AZURE_ACCOUNT_FALLBACK
+#define GDSCLOUD_AZURE_ACCOUNT_FALLBACK \
+	" or the AZURE_STORAGE_ACCOUNT environment variable"
+#endif
 
 
 // =====================================================================
