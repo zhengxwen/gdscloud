@@ -19,6 +19,13 @@ gdsCloudCacheInfo(verbose=TRUE)
     Cloud GDS access uses an LRU block cache (1 MB blocks) to minimize
     HTTP requests. The default cache size is 64 MB per stream.
 
+    If a file is read with multiple threads (e.g., the argument
+    \code{nthread} of \code{seqGetData()} in the SeqArray package), each
+    additional thread has its own connection, and all threads use the block
+    cache of the file, so a block is downloaded once. The cache holds at
+    least two blocks for each thread. The connections are kept for the next
+    reading until the file is closed.
+
     \code{gdsCloudCacheSize} sets the default cache size for
     subsequently opened streams (the same setting as the
     \code{cache_size} option of \code{\link{gdsCloudOptions}}).

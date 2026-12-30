@@ -366,6 +366,17 @@ gdsCloudList()
 
 Increasing cache size is beneficial when working with large files that require many random seeks (e.g., subsetting genotype matrices by sample and variant).
 
+# Multiple Threads
+
+A cloud file can be read with multiple threads by the functions supporting it, e.g., the argument `nthread` of `seqGetData()` in the `r BiocStyle::Biocpkg("SeqArray")` package. Each thread has its own connection, so several blocks are downloaded at the same time, and all threads use the block cache of the file. It requires `r BiocStyle::Biocpkg("gdsfmt")` >= v1.50.4 and data compressed with random access (e.g., "LZMA_RA").
+
+```{r, eval=FALSE}
+library(SeqArray)
+f <- seqOpen("s3://bucket/file.gds")
+geno <- seqGetData(f, "genotype", nthread=8)
+seqClose(f)
+```
+
 
 # Integration with SeqArray
 

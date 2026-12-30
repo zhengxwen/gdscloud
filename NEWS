@@ -1,3 +1,14 @@
+CHANGES IN VERSION 1.1.1
+-------------------------
+
+NEW FEATURES
+
+    o a cloud file can be read with multiple threads, e.g., `seqGetData()`
+      with the argument 'nthread' in SeqArray: each thread has its own
+      connection, and all threads use the same block cache (requires
+      gdsfmt >= v1.50.4)
+
+
 CHANGES IN VERSION 0.99.7
 -------------------------
 
