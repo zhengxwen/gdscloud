@@ -401,8 +401,8 @@ static CURLcode perform_no_sigpipe(CURL *curl)
 
 /// GET `range_value` into t->body. Returns 0 when a final HTTP response
 /// (of any status) was obtained, -1 on a hard failure (message set).
-static int perform_range(CurlBackendData *bd, const char *range_value,
-	long long offset, Transfer *t)
+static int perform_range(CurlBackendData *bd, CloudStream *cs,
+	const char *range_value, long long offset, Transfer *t)
 {
 	CurlRequest req;
 	req.url[0] = '\0';
@@ -424,7 +424,7 @@ static int perform_range(CurlBackendData *bd, const char *range_value,
 
 	CURL *curl = bd->curl;
 	curl_easy_reset(curl);
-	cloud_curl_setup(curl, &t->tr);
+	cloud_curl_setup(curl, &t->tr, cs);
 	curl_easy_setopt(curl, CURLOPT_USERAGENT, GDSCLOUD_USER_AGENT);
 	curl_easy_setopt(curl, CURLOPT_URL, req.url);
 	curl_easy_setopt(curl, CURLOPT_HTTPHEADER, req.headers);
@@ -544,10 +544,9 @@ static int check_curl(CurlBackendData *bd)
 	return -1;
 }
 
-static long long curl_backend_read_range(void *backend_data, const char *url,
+static long long curl_backend_read_range(void *backend_data, CloudStream *cs,
 	long long offset, long long length, unsigned char *buffer)
 {
-	(void)url;
 	CurlBackendData *bd = (CurlBackendData *)backend_data;
 	if (check_curl(bd) != 0) return -1;
 
@@ -558,7 +557,7 @@ static long long curl_backend_read_range(void *backend_data, const char *url,
 	Transfer t;
 	t.body.buf = buffer;
 	t.body.capacity = length;
-	if (perform_range(bd, range_value, offset, &t) != 0)
+	if (perform_range(bd, cs, range_value, offset, &t) != 0)
 		return -1;
 
 	long code = t.hdr.info.http_code;
@@ -574,9 +573,8 @@ static long long curl_backend_read_range(void *backend_data, const char *url,
 // ignore the Range header answer 200 and are handled via Content-Length.
 // An HTML page instead of the file, e.g. a sign-in page reached through a
 // redirect, is reported here rather than as an invalid GDS header later.
-static long long curl_backend_get_size(void *backend_data, const char *url)
+static long long curl_backend_get_size(void *backend_data, CloudStream *cs)
 {
-	(void)url;
 	CurlBackendData *bd = (CurlBackendData *)backend_data;
 	if (check_curl(bd) != 0) return -1;
 
@@ -584,7 +582,7 @@ static long long curl_backend_get_size(void *backend_data, const char *url)
 	Transfer t;
 	t.body.buf = body_buf;
 	t.body.capacity = (long long)sizeof(body_buf);
-	if (perform_range(bd, "bytes=0-0", 0, &t) != 0)
+	if (perform_range(bd, cs, "bytes=0-0", 0, &t) != 0)
 		return -1;
 
 	const CurlResponseInfo *info = &t.hdr.info;
@@ -625,12 +623,31 @@ static long long curl_backend_get_size(void *backend_data, const char *url)
 	return size;
 }
 
+static void *curl_backend_clone(void *backend_data)
+{
+	// the provider data are not changed after being created, so they are used
+	// by all threads
+	CurlBackendData *src = (CurlBackendData *)backend_data;
+	CurlBackendData *bd = (CurlBackendData *)calloc(1, sizeof(CurlBackendData));
+	if (!bd) return NULL;
+	bd->provider = src->provider;
+	bd->provider_data = src->provider_data;
+	bd->is_clone = 1;
+	new_curl(bd);
+	if (!bd->curl)
+	{
+		free(bd);
+		return NULL;
+	}
+	return bd;
+}
+
 static void curl_backend_close(void *backend_data)
 {
 	CurlBackendData *bd = (CurlBackendData *)backend_data;
 	if (!bd) return;
 	if (bd->curl) curl_easy_cleanup(bd->curl);
-	if (bd->provider && bd->provider->free_data && bd->provider_data)
+	if (!bd->is_clone && bd->provider && bd->provider->free_data && bd->provider_data)
 		bd->provider->free_data(bd->provider_data);
 	free(bd);
 }
@@ -644,6 +661,7 @@ static const char *curl_backend_get_last_error(void *backend_data)
 CloudBackend curl_backend_vtable = {
 	.read_range     = curl_backend_read_range,
 	.get_size       = curl_backend_get_size,
+	.clone          = curl_backend_clone,
 	.close          = curl_backend_close,
 	.get_last_error = curl_backend_get_last_error
 };
