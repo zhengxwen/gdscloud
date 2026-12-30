@@ -40,7 +40,7 @@ void cloud_init_fork_tracking(void)
 #endif
 }
 
-int cloud_check_reinit_curl(CURL **curl_ptr)
+void cloud_check_fork(void)
 {
 #ifndef _WIN32
 	pid_t cur_pid = getpid();
@@ -49,17 +49,9 @@ int cloud_check_reinit_curl(CURL **curl_ptr)
 		// We are in a forked child process.
 		// Re-initialize libcurl global state (safe to call again per docs).
 		curl_global_init(CURL_GLOBAL_ALL);
-		// Destroy the inherited (unsafe) handle and create a fresh one.
-		if (curl_ptr && *curl_ptr)
-		{
-			curl_easy_cleanup(*curl_ptr);
-			*curl_ptr = curl_easy_init();
-		}
 		g_curl_init_pid = cur_pid;
-		return 1;
 	}
 #endif
-	return 0;
 }
 
 

@@ -105,6 +105,9 @@ typedef struct CurlBackendData {
 	const CurlProvider *provider;
 	void *provider_data;
 	CURL *curl;
+#ifndef _WIN32
+	pid_t curl_pid;              // the process where `curl` was created
+#endif
 	char last_error[CLOUD_MAX_ERROR_LEN];
 } CurlBackendData;
 

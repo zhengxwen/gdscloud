@@ -249,9 +249,8 @@ long long gdscloud_get_max_cache_size(void);
 /// Initialize fork tracking (call once after curl_global_init)
 void cloud_init_fork_tracking(void);
 
-/// Check if we are in a forked child; if so, reinitialize the CURL handle.
-/// Returns 1 if reinitialized, 0 if no action taken.
-int cloud_check_reinit_curl(CURL **curl_ptr);
+/// Check if we are in a forked child; if so, reinitialize libcurl once.
+void cloud_check_fork(void);
 
 
 #ifdef __cplusplus
