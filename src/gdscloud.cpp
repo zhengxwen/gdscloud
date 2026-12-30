@@ -23,7 +23,8 @@
 #include <algorithm>
 
 
-// Global registry of active CloudStream pointers
+// Global registry of active CloudStream pointers (without the clones used by
+// the other threads, see gdscloud_cb_clone())
 static std::vector<CloudStream*> g_open_streams;
 
 
@@ -123,6 +124,12 @@ static void gdscloud_cb_close(void *user_data)
 	cloud_stream_close(cs);
 }
 
+/// Clone callback: a stream of the same file for another thread
+static void *gdscloud_cb_clone(void *user_data)
+{
+	return cloud_stream_clone((CloudStream *)user_data);
+}
+
 
 // =====================================================================
 // Helpers
@@ -212,6 +219,8 @@ static SEXP open_cloud_gds(const char *url, const CurlProvider *provider,
 			"the file may not exist, access may be denied, or it is not a "
 			"valid GDS file", url);
 	}
+
+	GDS_File_SetCallbackClone(file, gdscloud_cb_clone);
 
 	g_open_streams.push_back(cs);
 	SEXP ans = PROTECT(GDS_R_MakeFileObj(file, url, TRUE));

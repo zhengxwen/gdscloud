@@ -19,7 +19,7 @@ Description: Provides read-only access to GDS (Genomic Data Structure)
         variables of each service, or set per session and per URL
         prefix, and they can be exported to the workers of a parallel
         cluster.
-Depends: R (>= 4.5.0), gdsfmt (>= 1.49.7)
+Depends: R (>= 4.5.0), gdsfmt (>= 1.50.4)
 Encoding: UTF-8
 LinkingTo: gdsfmt
 Suggests: BiocParallel, BiocStyle, keyring, knitr, rmarkdown, testthat,
