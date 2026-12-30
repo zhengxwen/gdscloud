@@ -12,7 +12,14 @@
 #include <R.h>
 #include <Rinternals.h>
 #include <R_ext/Rdynload.h>
+#include <R_ext/GraphicsEngine.h>  // R_interrupts_pending
 #include <curl/curl.h>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 #include "cloud_stream.h"
 
@@ -48,6 +55,13 @@ static const R_CallMethodDef CallEntries[] = {
 extern void Init_GDS_Routines(void);
 
 
+// the thread of R, where the package is loaded
+#ifdef _WIN32
+static DWORD r_thread;
+#else
+static pthread_t r_thread;
+#endif
+
 static void check_interrupt_fn(void *dummy)
 {
 	(void)dummy;
@@ -57,9 +71,17 @@ static void check_interrupt_fn(void *dummy)
 /// 1 if an interrupt is pending. R_CheckUserInterrupt() would longjmp to
 /// the top level, through the C++ frames of gdsfmt; running it under
 /// R_ToplevelExec() confines the jump so the transfer can be aborted and
-/// unwound through the normal error path.
+/// unwound through the normal error path. No R function can be called in the
+/// other threads, which only look at the flag set by the signal handler, as
+/// the thread of R may be waiting for them.
 static int r_pending_interrupt(void)
 {
+#ifdef _WIN32
+	const int is_r = (GetCurrentThreadId() == r_thread);
+#else
+	const int is_r = pthread_equal(pthread_self(), r_thread);
+#endif
+	if (!is_r) return *(volatile int *)&R_interrupts_pending ? 2 : 0;
 	return !R_ToplevelExec(check_interrupt_fn, NULL);
 }
 
@@ -80,6 +102,11 @@ void R_init_gdscloud(DllInfo *info)
 	cloud_init_fork_tracking();
 
 	// let transfers be interrupted by the user
+#ifdef _WIN32
+	r_thread = GetCurrentThreadId();
+#else
+	r_thread = pthread_self();
+#endif
 	cloud_interrupt_hook = r_pending_interrupt;
 }
 
