@@ -83,18 +83,6 @@ static CloudMutex g_lock = CLOUD_MUTEX_INIT;
 // What a stream and its clones share
 // =====================================================================
 
-/// The small reads at the beginning, i.e. the position and size of each
-/// piece of data in the file, which gdsfmt reads one by one when opening it.
-/// They are kept, so a clone does not download these blocks again
-#define HEAD_READ_SIZE    20
-#define HEAD_READ_MAX     65536
-
-typedef struct HeadRead {
-	long long offset;
-	int size;
-	unsigned char data[HEAD_READ_SIZE];
-} HeadRead;
-
 /// a block being downloaded by one of the threads
 typedef struct CloudFetch {
 	long long offset;
@@ -109,51 +97,7 @@ typedef struct CloudShared {
 	CloudFetch *fetching;   // the blocks being downloaded
 	void **idle;            // the connections of the closed clones, for new ones
 	int num_idle;
-	HeadRead *head;         // in ascending order of offset
-	int num_head, max_head;
-	int head_done;          // 1 after the first read larger than HEAD_READ_SIZE
 } CloudShared;
-
-/// keep a small read of the owner
-static void head_add(CloudShared *sh, long long offset, const void *data,
-	int size)
-{
-	HeadRead *h = (sh->num_head > 0) ? &sh->head[sh->num_head - 1] : NULL;
-	if (h && offset < h->offset + h->size) return;
-	if (!h || offset != h->offset + h->size || h->size + size > HEAD_READ_SIZE)
-	{
-		if (sh->num_head >= sh->max_head)
-		{
-			int n = (sh->max_head > 0) ? 2 * sh->max_head : 64;
-			if (n > HEAD_READ_MAX) return;
-			h = (HeadRead *)realloc(sh->head, sizeof(HeadRead) * (size_t)n);
-			if (!h) return;
-			sh->head = h; sh->max_head = n;
-		}
-		h = &sh->head[sh->num_head++];
-		h->offset = offset; h->size = 0;
-	}
-	memcpy(h->data + h->size, data, (size_t)size);
-	h->size += size;
-}
-
-/// get a small read, return 0 if it is not kept
-static int head_get(const CloudShared *sh, long long offset, void *buffer,
-	long long size)
-{
-	// find the last one with h->offset <= offset
-	int st = 0, ed = sh->num_head;
-	while (st < ed)
-	{
-		int m = st + (ed - st) / 2;
-		if (sh->head[m].offset <= offset) st = m + 1; else ed = m;
-	}
-	if (st == 0) return 0;
-	const HeadRead *h = &sh->head[st - 1];
-	if (offset + size > h->offset + h->size) return 0;
-	memcpy(buffer, h->data + (offset - h->offset), (size_t)size);
-	return 1;
-}
 
 
 // =====================================================================
@@ -643,7 +587,6 @@ CloudStream *cloud_stream_clone(CloudStream *cs)
 	mutex_lock(&sh->lock);
 	sh->num_streams++;
 	sh->interrupted = 0;
-	sh->head_done = 1;
 	mutex_unlock(&sh->lock);
 	return s;
 }
@@ -766,14 +709,6 @@ long long cloud_stream_read(CloudStream *cs, void *buffer, long long count)
 	if (cs->position + count > file_size)
 		count = file_size - cs->position;
 
-	const long long start = cs->position, size = count;
-	if (size <= HEAD_READ_SIZE && sh->head_done &&
-		head_get(sh, start, buffer, size))
-	{
-		cs->position += size;
-		return size;
-	}
-
 	long long total_read = 0;
 	unsigned char *out = (unsigned char *)buffer;
 	const long long block_size = cs->owner->cache.block_size;
@@ -806,13 +741,6 @@ long long cloud_stream_read(CloudStream *cs, void *buffer, long long count)
 		count -= avail;
 	}
 
-	if (!sh->head_done)
-	{
-		if (size > HEAD_READ_SIZE)
-			sh->head_done = 1;
-		else if (total_read == size)
-			head_add(sh, start, buffer, (int)size);
-	}
 	return total_read;
 }
 
@@ -902,7 +830,6 @@ void cloud_stream_close(CloudStream *cs)
 		own->backend.close(own->backend_data);
 	cache_free(&own->cache);
 	free(sh->idle);
-	free(sh->head);
 	cond_done(&sh->cond);
 	mutex_done(&sh->lock);
 	free(sh);
